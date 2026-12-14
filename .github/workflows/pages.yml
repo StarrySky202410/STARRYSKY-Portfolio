@@ -1,0 +1,55 @@
+name: Publish STARRYSKY
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Public site URL for the first import only
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths: ['site/**', 'parts/**', 'snapshot.sha256']
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and restore site
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: python3 snapshot.py
+      - name: Save the first verified snapshot
+        run: |
+          if ! git ls-files --error-unmatch site/index.html >/dev/null 2>&1; then
+            git add -- site parts ':!site/media/project-videos/tongyou.mp4'
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Publish the complete STARRYSKY portfolio'
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
